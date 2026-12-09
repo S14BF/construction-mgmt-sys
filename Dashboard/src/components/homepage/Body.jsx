@@ -60,7 +60,7 @@ const Body = () => {
             Our platform provides <b>real-time project tracking, cost estimation tools, document management, and meeting scheduling capabilities</b> to ensure seamless collaboration among stakeholders.
           </p>
           <p>
-            Whether you are a <b>small contractor</b> or a <b>large-scale construction firm</b>, we provide the tools to help you manage multiple projects, track expenses, and maintain operational efficiency.
+            Whether you are a <b>small contractor</b> or a <b>large-scale construction firm</b>, we provide the tools to help you manage multiple projects, estimate costs, and maintain operational efficiency.
           </p>
         </div>
       </div>

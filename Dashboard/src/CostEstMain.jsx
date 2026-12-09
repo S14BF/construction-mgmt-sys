@@ -4,35 +4,8 @@ import ResultDisplay from './components/CostEstimation/ResultDisplay';
 import './components/CostEstimation/CostEstimation.css';
 
 const CostEstMain = () => {
-  const [result, setResult] = useState('');
-  const [contributions, setContributions] = useState(null);
-
-  const handleResult = (cost, contrib) => {
-    setResult(cost ? `${cost}` : '');
-    setContributions(contrib);
-  };
-
-  const fetchPrediction = async (inputData) => {
-    try {
-      const response = await fetch('http://localhost:5000/predict', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(inputData),
-      });
-
-      const data = await response.json();
-      if (response.ok) {
-        setResult(data.predicted_cost);
-        setContributions(data.contributions);
-      } else {
-        console.error('Error:', data.error);
-      }
-    } catch (error) {
-      console.error('Unexpected error:', error);
-    }
-  };
+  // Holds the whole /predict response (or null before the first estimate)
+  const [result, setResult] = useState(null);
 
   return (
     <div className="app-cost">
@@ -44,10 +17,8 @@ const CostEstMain = () => {
         </div>
       </nav>
       <main className="main-cost">
-        <CostEstimationForm onResult={handleResult} />
-        {result && contributions && (
-          <ResultDisplay result={result} contributions={contributions} />
-        )}
+        <CostEstimationForm onResult={setResult} />
+        {result && <ResultDisplay result={result} />}
       </main>
     </div>
   );

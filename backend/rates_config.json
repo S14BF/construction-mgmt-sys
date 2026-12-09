@@ -1,0 +1,26 @@
+{
+  "_README": "Single source of truth for the synthetic dataset. Every number here is an ASSUMPTION. Replace base_rates_inr_per_sqft with figures from the official CPWD Plinth Area Rates (cpwd.gov.in), converted to Rs per sq ft, and refine with the contractor's real quotes. Then re-run generate_dataset.py.",
+  "base_rates_inr_per_sqft": {
+    "Residential": {"Basic": 1700, "Standard": 2300, "Premium": 3300},
+    "Commercial":  {"Basic": 2000, "Standard": 2700, "Premium": 3800},
+    "Industrial":  {"Basic": 1400, "Standard": 1900, "Premium": 2600}
+  },
+  "base_rate_status": "PLACEHOLDER - not yet taken from CPWD PAR 2023; must be replaced and verified",
+  "location_multiplier": {"Urban": 1.10, "Rural": 0.90},
+  "floor_effect": {"free_floors": 2, "extra_cost_per_additional_floor": 0.015},
+  "area_scale_effect": {"reference_area_sqft": 2000, "exponent": -0.04, "min_factor": 0.92, "max_factor": 1.10},
+  "noise_sigma_lognormal": 0.06,
+  "sampling": {
+    "n_rows": 1500,
+    "seed": 42,
+    "area_median_sqft": 2000, "area_sigma_log": 0.55, "area_min": 400, "area_max": 12000,
+    "location_probs": {"Urban": 0.55, "Rural": 0.45},
+    "quality_probs": {"Basic": 0.30, "Standard": 0.45, "Premium": 0.25},
+    "type_probs": {"Residential": 0.55, "Commercial": 0.30, "Industrial": 0.15},
+    "floors_by_type": {
+      "Residential": {"values": [1,2,3,4], "probs": [0.25,0.35,0.28,0.12]},
+      "Commercial":  {"values": [1,2,3,4,5,6], "probs": [0.10,0.20,0.25,0.20,0.15,0.10]},
+      "Industrial":  {"values": [1,2,3], "probs": [0.60,0.30,0.10]}
+    }
+  }
+}

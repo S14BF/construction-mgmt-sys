@@ -1,5 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import "./CostEstimation.css";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+
+// Used until the real limits arrive from /model-info
+const DEFAULT_LIMITS = { area: [400, 11890], floors: [1, 6] };
 
 const CostEstimationForm = ({ onResult }) => {
   const [area, setArea] = useState("");
@@ -7,69 +12,76 @@ const CostEstimationForm = ({ onResult }) => {
   const [location, setLocation] = useState("Urban");
   const [quality, setQuality] = useState("Basic");
   const [constructionType, setConstructionType] = useState("Residential");
-  const [approxCost, setApproxCost] = useState("");
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [limits, setLimits] = useState(DEFAULT_LIMITS);
+
+  // Ask the backend what ranges the model was trained on
+  useEffect(() => {
+    fetch(`${API_URL}/model-info`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((info) => {
+        if (info && info.input_ranges) {
+          setLimits({ area: info.input_ranges.Area, floors: info.input_ranges.Floors });
+        }
+      })
+      .catch(() => {}); // keep the defaults if the backend is not reachable yet
+  }, []);
 
   const validateInputs = () => {
     const newErrors = {};
+    const [areaMin, areaMax] = limits.area;
+    const [floorsMin, floorsMax] = limits.floors;
+    const areaValue = parseFloat(area);
+    const floorsValue = Number(floors);
 
-    if (!area || parseFloat(area) < 400) {
-      newErrors.area = "Area must be at least 400 sq. ft.";
+    if (!area || Number.isNaN(areaValue) || areaValue < areaMin || areaValue > areaMax) {
+      newErrors.area = `Area must be between ${areaMin} and ${areaMax} sq. ft.`;
     }
-
-    if (!floors || parseInt(floors) < 1) {
-      newErrors.floors = "Floors must be at least 1.";
+    if (!floors || !Number.isInteger(floorsValue) || floorsValue < floorsMin || floorsValue > floorsMax) {
+      newErrors.floors = `Floors must be a whole number from ${floorsMin} to ${floorsMax}.`;
     }
-
-    if (!approxCost || parseFloat(approxCost) <= 0) {
-      newErrors.approxCost = "Approximate cost must be a positive number.";
-    }
-
     setErrors(newErrors);
-
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!validateInputs()) {
-      return; // Do not proceed if inputs are invalid
-    }
+    setSubmitError("");
+    if (!validateInputs()) return;
 
     const payload = {
       area: parseFloat(area),
-      floors: parseInt(floors),
+      floors: parseInt(floors, 10),
       location,
       quality,
       construction_type: constructionType,
-      approx_cost: parseFloat(approxCost),
     };
 
+    setLoading(true);
     try {
-      const response = await fetch("http://127.0.0.1:5000/predict", {
+      const response = await fetch(`${API_URL}/predict`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
       const data = await response.json();
-      console.log("API Response:", data);
 
       if (response.ok) {
-        onResult(data.predicted_cost, data.contributions);
+        onResult(data);
       } else {
-        onResult(`Error: ${data.error || "An unexpected error occurred"}`, null);
+        const details = data.details ? ` ${data.details.join(". ")}` : "";
+        setSubmitError(`${data.error || "Something went wrong."}${details}`);
+        onResult(null);
       }
-    
-      
     } catch (error) {
       console.error("Fetch Error:", error);
-      onResult(`Error: ${error.message}`, null);
+      setSubmitError("Could not reach the server. Is the backend running?");
+      onResult(null);
+    } finally {
+      setLoading(false);
     }
-    
   };
 
   return (
@@ -79,6 +91,8 @@ const CostEstimationForm = ({ onResult }) => {
         <input
           type="number"
           value={area}
+          min={limits.area[0]}
+          max={limits.area[1]}
           onChange={(e) => setArea(e.target.value)}
           required
         />
@@ -90,6 +104,8 @@ const CostEstimationForm = ({ onResult }) => {
         <input
           type="number"
           value={floors}
+          min={limits.floors[0]}
+          max={limits.floors[1]}
           onChange={(e) => setFloors(e.target.value)}
           required
         />
@@ -98,11 +114,7 @@ const CostEstimationForm = ({ onResult }) => {
 
       <label>
         Location:
-        <select
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          required
-        >
+        <select value={location} onChange={(e) => setLocation(e.target.value)} required>
           <option value="Urban">Urban</option>
           <option value="Rural">Rural</option>
         </select>
@@ -110,11 +122,7 @@ const CostEstimationForm = ({ onResult }) => {
 
       <label>
         Quality:
-        <select
-          value={quality}
-          onChange={(e) => setQuality(e.target.value)}
-          required
-        >
+        <select value={quality} onChange={(e) => setQuality(e.target.value)} required>
           <option value="Basic">Basic</option>
           <option value="Standard">Standard</option>
           <option value="Premium">Premium</option>
@@ -134,18 +142,11 @@ const CostEstimationForm = ({ onResult }) => {
         </select>
       </label>
 
-      <label className="full-width">
-        Approximate Cost (per sq. ft.):
-        <input
-          type="number"
-          value={approxCost}
-          onChange={(e) => setApproxCost(e.target.value)}
-          required
-        />
-        {errors.approxCost && <span className="error-message">{errors.approxCost}</span>}
-      </label>
+      {submitError && <span className="error-message full-width">{submitError}</span>}
 
-      <button type="submit">Calculate Cost</button>
+      <button type="submit" disabled={loading}>
+        {loading ? "Calculating..." : "Calculate Cost"}
+      </button>
     </form>
   );
 };

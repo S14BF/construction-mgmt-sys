@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import "./AddProject.css";
+import "./addproject.css";
 
 const AddProject = () => {
   const navigate = useNavigate();

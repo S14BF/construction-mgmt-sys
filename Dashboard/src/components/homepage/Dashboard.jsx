@@ -111,7 +111,7 @@ const Dashboard = () => {
       {/* Header with Meeting Badge */}
       <div className="dashboard-header">
         <h1 className="dashboard-title">Construction Dashboard</h1>
-        <Link to="/expense" className="meetings-badge">
+        <Link to="/meetings" className="meetings-badge">
           <FaBell className="icon" /> {/* This is now the bell icon */}
           <span>Meetings</span>
           {upcomingMeetingsCount > 0 && (

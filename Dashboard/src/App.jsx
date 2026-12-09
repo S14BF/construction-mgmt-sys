@@ -3,8 +3,6 @@ import { BrowserRouter as Router, Route, Routes } from "react-router-dom";
 import Dashboard from "./components/homepage/Dashboard";
 import Body from "./components/homepage/Body";
 import Navbar from "./components/homepage/NavBar"; 
-//import ExpenseTable from "./components/expense/ExpenseTable";
-//import NavBarExpense from "./components/expense/NavBarExpense";
 import Documents from "./components/Documents";
 import LoginPage from "./LoginPage";
 import MainContent from "./MainContent";
@@ -33,8 +31,7 @@ function App() {
           <Route path="/gallery" element={<Gallery />} />
           
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/expense" element={<>
-          <Meetings/> </>} />
+          <Route path="/meetings" element={<Meetings />} />
           <Route path="/schedule/*" element={<MainContent />} />
           <Route path="/document" element={<Documents />} />
           <Route path="/cost" element={<CostEstMain />} />
