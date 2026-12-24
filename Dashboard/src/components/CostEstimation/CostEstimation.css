@@ -137,6 +137,12 @@
   font-weight: 500;
 }
 
+.result-display .estimate-disclaimer {
+  border-left: 4px solid var(--warning);
+  color: #7a3e00;
+  font-weight: 700;
+}
+
 /* Chart Styles */
 .chart-container {
   display: flex;

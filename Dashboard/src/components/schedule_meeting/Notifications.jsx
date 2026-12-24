@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import axios from "axios";
+import api from "../../api";
 import { FiBell } from "react-icons/fi";
 import "./notifications.css";
 
@@ -15,8 +15,8 @@ function Notifications() {
   }, []);
 
   const fetchNotifications = () => {
-    axios
-      .get("http://localhost:5000/notifications")
+    api
+      .get("/notifications")
       .then(response => {
         const currentNotifications = response.data
           .filter(n => {
@@ -49,7 +49,7 @@ function Notifications() {
     setUnreadCount(0);
 
     // Call API to mark notifications as read
-    axios.post("http://localhost:5000/notifications/mark-read").catch(err => console.error(err));
+    api.post("/notifications/mark-read").catch(err => console.error(err));
   };
 
   return (

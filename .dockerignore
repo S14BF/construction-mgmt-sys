@@ -1,0 +1,13 @@
+.git
+.env
+**/.env
+**/.venv/
+**/node_modules/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+backend/instance/
+backend/backups/
+backend/tests/
+backend/app/uploads_new/
+Dashboard/

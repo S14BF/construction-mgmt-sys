@@ -1,1 +1,18 @@
 node_modules
+.env
+.env.local
+backend/.env
+backend/.env.local
+Dashboard/.env
+Dashboard/.env.local
+.venv/
+__pycache__/
+*.py[cod]
+backend/instance/
+backend/model/
+!backend/model/
+backend/model/*
+!backend/model/cost_model.joblib
+!backend/model/metrics.json
+# Runtime backups can contain company data.
+/backend/backups/

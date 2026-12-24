@@ -13,6 +13,9 @@
   align-items: center;
   justify-content: center;
   background: white;
+  border: 0;
+  padding: 0;
+  color: inherit;
   border-radius: 50%;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
   transition: transform 0.2s ease-in-out;
@@ -149,6 +152,11 @@
 
 .chatbot-input button:hover {
   background: #0056b3;
+}
+
+.chatbot-input button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* Mobile Responsiveness */

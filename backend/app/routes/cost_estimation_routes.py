@@ -5,12 +5,17 @@ from flask import Blueprint, jsonify, request
 
 from ..cost_model import (COST_BREAKDOWN_PERCENT, CostModelUnavailable, InvalidCostInput,
                           estimate, get_metrics, validate_input)
+from ..security import roles_required
 
 log = logging.getLogger(__name__)
 cost_estimation_bp = Blueprint("cost_estimation", __name__)
+COST_ESTIMATE_DISCLAIMER = (
+    "Indicative only, based on synthetic data. Not a quotation."
+)
 
 
 @cost_estimation_bp.route("/predict", methods=["POST"])
+@roles_required("Owner")
 def predict_cost():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -34,10 +39,12 @@ def predict_cost():
         **result,
         "contributions": contributions,
         "percentage_contributions": COST_BREAKDOWN_PERCENT,
+        "disclaimer": COST_ESTIMATE_DISCLAIMER,
     })
 
 
 @cost_estimation_bp.route("/model-info", methods=["GET"])
+@roles_required("Owner")
 def model_info():
     try:
         return jsonify(get_metrics())

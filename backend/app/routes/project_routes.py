@@ -1,382 +1,436 @@
-from flask import Blueprint, request, jsonify
-import mysql.connector
-from mysql.connector import Error
-from flask_cors import CORS
+import logging
+import math
 from datetime import datetime
 
-project_bp = Blueprint('project', __name__)
-CORS(project_bp)
+from flask import Blueprint, jsonify, request
+from sqlalchemy.exc import SQLAlchemyError
 
-def get_db_connection():
+from ..models import Document, Project, Task, TaskTemplate, db
+from ..security import current_user, roles_required
+
+log = logging.getLogger(__name__)
+project_bp = Blueprint("project", __name__)
+
+PROJECT_FIELDS = (
+    "project_name",
+    "location",
+    "project_type",
+    "sponsor",
+    "budget",
+    "project_area",
+    "start_date",
+    "end_date",
+)
+
+
+def _project_json(project):
+    return {
+        "project_id": project.project_id,
+        "project_name": project.project_name,
+        "location": project.location,
+        "project_type": project.project_type,
+        "sponsor": project.sponsor,
+        "budget": project.budget,
+        "project_area": project.project_area,
+        "start_date": project.start_date.isoformat(),
+        "end_date": project.end_date.isoformat(),
+    }
+
+
+def _parse_date(value):
+    if not isinstance(value, str):
+        raise ValueError("Dates must use YYYY-MM-DD format")
+    return datetime.strptime(value, "%Y-%m-%d").date()
+
+
+def _project_values(data):
+    if not isinstance(data, dict):
+        raise ValueError("Request body must be a JSON object")
+    missing = [field for field in PROJECT_FIELDS if field not in data]
+    if missing:
+        raise ValueError(f"Missing required fields: {', '.join(missing)}")
+
+    values = {field: data[field] for field in PROJECT_FIELDS}
+    for field in ("project_name", "location", "project_type", "sponsor"):
+        if not isinstance(values[field], str) or not values[field].strip():
+            raise ValueError(f"{field} is required")
+        values[field] = values[field].strip()
+
+    for field in ("budget", "project_area"):
+        if isinstance(values[field], bool):
+            raise ValueError(f"{field} must be a number")
+        try:
+            values[field] = float(values[field])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{field} must be a number") from exc
+        if not math.isfinite(values[field]) or values[field] <= 0:
+            raise ValueError(f"{field} must be a finite number greater than zero")
+
+    values["start_date"] = _parse_date(values["start_date"])
+    values["end_date"] = _parse_date(values["end_date"])
+    if values["end_date"] < values["start_date"]:
+        raise ValueError("End date must be on or after start date")
+    return values
+
+
+def _task_template_values(data):
+    if not isinstance(data, dict):
+        raise ValueError("Request body must be a JSON object")
+    values = {}
+    for field in ("task_name", "phase"):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 255:
+            raise ValueError(f"{field.replace('_', ' ').capitalize()} is required")
+        values[field] = value.strip()
+    return values
+
+
+def _task_template_json(template):
+    return {
+        "task_template_id": template.task_template_id,
+        "task_name": template.task_name,
+        "phase": template.phase,
+    }
+
+
+@project_bp.route("/task-templates", methods=["GET"])
+@roles_required("Owner")
+def get_task_templates():
+    templates = (
+        TaskTemplate.query.filter_by(company_id=current_user().company_id)
+        .order_by(TaskTemplate.task_template_id)
+        .all()
+    )
+    return jsonify([_task_template_json(template) for template in templates])
+
+
+@project_bp.route("/task-templates", methods=["POST"])
+@roles_required("Owner")
+def add_task_template():
     try:
-        return mysql.connector.connect(
-            host="localhost",
-            user="root",
-            password="",
-            database="construction_mgmt"
-        )
-    except Error as e:
-        print(f"Database connection error: {e}")
-        raise
+        values = _task_template_values(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
-@project_bp.route('/projects_list', methods=['GET'])
+    template = TaskTemplate(**values, company_id=current_user().company_id)
+    db.session.add(template)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Could not add a task template")
+        return jsonify({"error": "Could not add task template"}), 500
+    return jsonify(_task_template_json(template)), 201
+
+
+@project_bp.route("/task-templates/<int:template_id>", methods=["PUT"])
+@roles_required("Owner")
+def update_task_template(template_id):
+    template = TaskTemplate.query.filter_by(
+        task_template_id=template_id, company_id=current_user().company_id
+    ).first()
+    if template is None:
+        return jsonify({"error": "Task template not found"}), 404
+    try:
+        values = _task_template_values(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    template.task_name = values["task_name"]
+    template.phase = values["phase"]
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Could not update task template %s", template_id)
+        return jsonify({"error": "Could not update task template"}), 500
+    return jsonify(_task_template_json(template))
+
+
+@project_bp.route("/task-templates/<int:template_id>", methods=["DELETE"])
+@roles_required("Owner")
+def delete_task_template(template_id):
+    template = TaskTemplate.query.filter_by(
+        task_template_id=template_id, company_id=current_user().company_id
+    ).first()
+    if template is None:
+        return jsonify({"error": "Task template not found"}), 404
+    db.session.delete(template)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Could not delete task template %s", template_id)
+        return jsonify({"error": "Could not delete task template"}), 500
+    return "", 204
+
+
+@project_bp.route("/projects_list", methods=["GET"])
+@roles_required("Owner", "Architect", "Sales")
 def projects_list():
-    conn = None
-    cursor = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        query = "SELECT project_id, project_name, location, start_date, end_date FROM projects"
-        cursor.execute(query)
-        projects = cursor.fetchall()
-
-        project_list = [
+    projects = (
+        Project.query.filter_by(company_id=current_user().company_id)
+        .order_by(Project.project_id)
+        .all()
+    )
+    return jsonify(
+        [
             {
-                "project_id": project[0],
-                "project_name": project[1].title() if project[1] else "", 
-                "location": project[2].capitalize() if project[2] else "",
-                "start_date": project[3].strftime('%Y-%m-%d') if project[3] else None,
-                "end_date": project[4].strftime('%Y-%m-%d') if project[4] else None
+                "project_id": project.project_id,
+                "project_name": project.project_name.title(),
+                "location": project.location.capitalize(),
+                "start_date": project.start_date.isoformat(),
+                "end_date": project.end_date.isoformat(),
             }
             for project in projects
         ]
-        return jsonify(project_list)
-    except Error as e:
-        return jsonify({"error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
+    )
 
-@project_bp.route('/project_details', methods=['GET'])
+
+@project_bp.route("/project_details", methods=["GET"])
+@roles_required("Owner", "Architect", "Sales")
 def get_project_details():
-    conn = None
-    cursor = None
-    project_id = request.args.get('project')
-    if not project_id:
+    project_id = request.args.get("project", type=int)
+    if project_id is None:
         return jsonify({"message": "Project ID is required"}), 400
 
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM projects WHERE project_id = %s", (project_id,))
-        project = cursor.fetchone()
+    project = Project.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first()
+    if not project:
+        return jsonify({"message": "Project not found"}), 404
+    return jsonify(_project_json(project))
 
-        if not project:
-            return jsonify({"message": "Project not found"}), 404
 
-        if 'project_name' in project and project['project_name']:
-            project['project_name'] = project['project_name'].title()
-
-        if 'start_date' in project and project['start_date']:
-            project['start_date'] = project['start_date'].strftime('%Y-%m-%d')
-
-        if 'end_date' in project and project['end_date']:
-            project['end_date'] = project['end_date'].strftime('%Y-%m-%d')
-
-        return jsonify(project)
-    except Exception as e:
-        return jsonify({"message": "Error fetching project details", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-@project_bp.route('/update_project/<int:project_id>', methods=['PUT'])
+@project_bp.route("/update_project/<int:project_id>", methods=["PUT"])
+@roles_required("Owner")
 def update_project(project_id):
-    conn = None
-    cursor = None
+    project = Project.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first()
+    if not project:
+        return jsonify({"message": "Project not found"}), 404
+
     try:
-        project_data = request.get_json()
-        if not project_data:
-            return jsonify({"message": "No data provided"}), 400
+        values = _project_values(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({"message": str(exc)}), 400
 
-        def parse_date(date_str):
-            if not date_str:
-                return None
-            try:
-                return datetime.strptime(date_str, '%Y-%m-%d').date()
-            except ValueError:
-                return None
+    for field, value in values.items():
+        setattr(project, field, value)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error updating project %s", project_id)
+        return jsonify({"message": "Error updating project"}), 500
+    return jsonify(
+        {"message": "Project updated successfully!", "project": _project_json(project)}
+    )
 
-        start_date = parse_date(project_data.get('start_date'))
-        end_date = parse_date(project_data.get('end_date'))
 
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        
-        query = """
-            UPDATE projects
-            SET project_name = %s, location = %s, project_type = %s, sponsor = %s,
-                budget = %s, project_area = %s, start_date = %s, end_date = %s
-            WHERE project_id = %s
-        """
-        cursor.execute(query, (
-            project_data.get('project_name'),
-            project_data.get('location'),
-            project_data.get('project_type'),
-            project_data.get('sponsor'),
-            project_data.get('budget'),
-            project_data.get('project_area'),
-            start_date,
-            end_date,
-            project_id
-        ))
-        conn.commit()
-
-        cursor.execute("SELECT * FROM projects WHERE project_id = %s", (project_id,))
-        updated_project = cursor.fetchone()
-
-        return jsonify({
-            "message": "Project updated successfully!",
-            "project": updated_project
-        })
-    except Exception as e:
-        if conn:
-            conn.rollback()
-        return jsonify({
-            "message": "Error updating project",
-            "error": str(e)
-        }), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-@project_bp.route('/schedule/add_project', methods=['POST'])
+@project_bp.route("/schedule/add_project", methods=["POST"])
+@roles_required("Owner")
 def add_project():
-    conn = None
-    cursor = None
     try:
-        project_data = request.get_json()
-        if not project_data:
-            return jsonify({"message": "No data provided"}), 400
+        company_id = current_user().company_id
+        project = Project(
+            **_project_values(request.get_json(silent=True)),
+            company_id=company_id,
+        )
+        project.tasks = [
+            Task(
+                task_name=template.task_name,
+                phase=template.phase,
+                company_id=company_id,
+            )
+            for template in TaskTemplate.query.filter_by(
+                company_id=company_id
+            ).order_by(TaskTemplate.task_template_id).all()
+        ]
+        db.session.add(project)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify({"message": str(exc)}), 400
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error adding project and tasks")
+        return jsonify({"message": "Error adding project and tasks"}), 500
 
-        required_fields = ['project_name', 'location', 'project_type', 'sponsor', 
-                         'budget', 'project_area', 'start_date', 'end_date']
-        if not all(field in project_data for field in required_fields):
-            return jsonify({"message": "Missing required fields"}), 400
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        add_project_query = """
-            INSERT INTO projects (project_name, location, project_type, sponsor, budget, 
-                                project_area, start_date, end_date)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        """
-        cursor.execute(add_project_query, (
-            project_data['project_name'],
-            project_data['location'],
-            project_data['project_type'],
-            project_data['sponsor'],
-            project_data['budget'],
-            project_data['project_area'],
-            project_data['start_date'],
-            project_data['end_date']
-        ))
-        project_id = cursor.lastrowid
-
-        add_tasks_query = """
-            INSERT INTO tasks (project_id, task_name, phase)
-            SELECT %s, task_name, phase
-            FROM task_templates
-        """
-        cursor.execute(add_tasks_query, (project_id,))
-        conn.commit()
-        
-        return jsonify({
+    return jsonify(
+        {
             "message": "Project and tasks added successfully!",
-            "project_id": project_id
-        }), 201
-    except Error as e:
-        if conn:
-            conn.rollback()
-        return jsonify({"message": "Error adding project and tasks", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
+            "project_id": project.project_id,
+        }
+    ), 201
 
-@project_bp.route('/delete_task/<int:task_id>', methods=['DELETE'])
+
+@project_bp.route("/delete_task/<int:task_id>", methods=["DELETE"])
+@roles_required("Owner")
 def delete_task(task_id):
-    conn = None
-    cursor = None
+    task = Task.query.filter_by(
+        task_id=task_id, company_id=current_user().company_id
+    ).first()
+    if not task:
+        return jsonify({"message": "Task not found"}), 404
+    db.session.delete(task)
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM tasks WHERE task_id = %s", (task_id,))
-        conn.commit()
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error deleting task %s", task_id)
+        return jsonify({"message": "Error deleting task"}), 500
+    return jsonify({"message": "Task deleted successfully!"})
 
-        if cursor.rowcount == 0:
-            return jsonify({"message": "Task not found"}), 404
 
-        return jsonify({"message": "Task deleted successfully!"}), 200
-    except Error as e:
-        if conn:
-            conn.rollback()
-        return jsonify({"message": "Error deleting task", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-@project_bp.route('/tasks/<int:project_id>', methods=['GET'])
+@project_bp.route("/tasks/<int:project_id>", methods=["GET"])
+@roles_required("Owner")
 def get_project_tasks(project_id):
-    conn = None
-    cursor = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM tasks WHERE project_id = %s", (project_id,))
-        tasks = cursor.fetchall()
-        
-        if not tasks:
-            return jsonify({"message": "No tasks found for this project"}), 404
-            
-        return jsonify(tasks)
-    except Error as e:
-        return jsonify({"message": "Error fetching tasks", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
+    project = Project.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first()
+    if project is None:
+        return jsonify({"message": "Project not found"}), 404
+    tasks = (
+        Task.query.filter_by(
+            project_id=project_id, company_id=current_user().company_id
+        )
+        .order_by(Task.task_id)
+        .all()
+    )
+    return jsonify(
+        [
+            {
+                "task_id": task.task_id,
+                "project_id": task.project_id,
+                "task_name": task.task_name,
+                "phase": task.phase,
+                "completed": task.completed,
+            }
+            for task in tasks
+        ]
+    )
 
-@project_bp.route('/delete_project/<int:project_id>', methods=['DELETE'])
+
+@project_bp.route("/delete_project/<int:project_id>", methods=["DELETE"])
+@roles_required("Owner")
 def delete_project(project_id):
-    conn = None
+    project = Project.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first()
+    if not project:
+        return jsonify({"message": "Project not found"}), 404
+    if Document.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first():
+        return jsonify({"message": "Delete the project's documents first"}), 409
+    db.session.delete(project)
     try:
-        conn = get_db_connection()
-        with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM tasks WHERE project_id = %s", (project_id,))
-            cursor.execute("DELETE FROM projects WHERE project_id = %s", (project_id,))
-            conn.commit()
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error deleting project %s", project_id)
+        return jsonify({"message": "Error deleting project"}), 500
+    return jsonify({"message": "Project deleted successfully!"})
 
-            if cursor.rowcount == 0:
-                return jsonify({"message": "Project not found"}), 404
 
-            return jsonify({"message": "Project deleted successfully!"}), 200
-    except Exception as e:
-        if conn:
-            conn.rollback()
-        print(f"Error while deleting project: {e}")
-        return jsonify({"error": str(e)}), 500
-    finally:
-        if conn:
-            conn.close()
-
-@project_bp.route('/project_status/<int:project_id>', methods=['GET'])
+@project_bp.route("/project_status/<int:project_id>", methods=["GET"])
+@roles_required("Owner")
 def get_project_status(project_id):
-    conn = None
-    cursor = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        
-        cursor.execute("""
-            SELECT task_id, task_name, phase, completed 
-            FROM tasks 
-            WHERE project_id = %s
-        """, (project_id,))
-        tasks = cursor.fetchall()
-
-        if not tasks:
-            return jsonify({"message": "No tasks found for this project"}), 404
-
-        completed_tasks = sum(1 for task in tasks if task['completed'])
-        total_tasks = len(tasks)
-        completion_percentage = round((completed_tasks / total_tasks) * 100, 2) if total_tasks > 0 else 0.0
-
-        return jsonify({
-            "tasks": tasks,
-            "completion_percentage": completion_percentage,
+    project = Project.query.filter_by(
+        project_id=project_id, company_id=current_user().company_id
+    ).first()
+    if project is None:
+        return jsonify({"message": "Project not found"}), 404
+    tasks = (
+        Task.query.filter_by(
+            project_id=project_id, company_id=current_user().company_id
+        )
+        .order_by(Task.task_id)
+        .all()
+    )
+    completed_tasks = sum(task.completed for task in tasks)
+    total_tasks = len(tasks)
+    percentage = round(completed_tasks / total_tasks * 100, 2) if total_tasks else 0.0
+    return jsonify(
+        {
+            "tasks": [
+                {
+                    "task_id": task.task_id,
+                    "task_name": task.task_name,
+                    "phase": task.phase,
+                    "completed": task.completed,
+                }
+                for task in tasks
+            ],
+            "completion_percentage": percentage,
             "completed_tasks": completed_tasks,
-            "total_tasks": total_tasks
-        })
-    except Error as e:
-        return jsonify({"message": "Error fetching project status", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
+            "total_tasks": total_tasks,
+        }
+    )
 
-@project_bp.route('/update_task/<int:task_id>', methods=['PUT'])
+
+@project_bp.route("/update_task/<int:task_id>", methods=["PUT"])
+@roles_required("Owner")
 def update_task_status(task_id):
-    conn = None
-    cursor = None
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("completed"), bool):
+        return jsonify({"message": "Completion status must be a boolean"}), 400
+
+    task = Task.query.filter_by(
+        task_id=task_id, company_id=current_user().company_id
+    ).first()
+    if not task:
+        return jsonify({"message": "Task not found"}), 404
+    task.completed = data["completed"]
     try:
-        task_data = request.get_json()
-        if not task_data or 'completed' not in task_data:
-            return jsonify({"message": "Completion status is required"}), 400
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error updating task %s", task_id)
+        return jsonify({"message": "Error updating task status"}), 500
+    return jsonify({"message": "Task status updated successfully!"})
 
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE tasks 
-            SET completed = %s 
-            WHERE task_id = %s
-        """, (task_data['completed'], task_id))
-        conn.commit()
 
-        return jsonify({"message": "Task status updated successfully!"})
-    except Error as e:
-        if conn:
-            conn.rollback()
-        return jsonify({"message": "Error updating task status", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-@project_bp.route('/add_task', methods=['POST'])
+@project_bp.route("/add_task", methods=["POST"])
+@roles_required("Owner")
 def add_task():
-    conn = None
-    cursor = None
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"message": "Request body must be a JSON object"}), 400
+    project_id = data.get("project_id")
+    task_name = data.get("task_name")
+    phase = data.get("phase")
+    if (
+        not isinstance(project_id, int)
+        or isinstance(project_id, bool)
+        or not isinstance(task_name, str)
+        or not task_name.strip()
+        or not isinstance(phase, str)
+        or not phase.strip()
+    ):
+        return jsonify({"message": "Project ID, task name, and phase are required"}), 400
+    if not isinstance(data.get("completed", False), bool):
+        return jsonify({"message": "Completion status must be a boolean"}), 400
+    company_id = current_user().company_id
+    if not Project.query.filter_by(
+        project_id=project_id, company_id=company_id
+    ).first():
+        return jsonify({"message": "Project not found"}), 404
+
+    task = Task(
+        project_id=project_id,
+        company_id=company_id,
+        task_name=task_name.strip(),
+        phase=phase.strip(),
+        completed=data.get("completed", False),
+    )
+    db.session.add(task)
     try:
-        task_data = request.get_json()
-        if not task_data:
-            return jsonify({"message": "No data provided"}), 400
-
-        required_fields = ['project_id', 'task_name', 'phase']
-        if not all(field in task_data for field in required_fields):
-            return jsonify({"message": "Missing required fields"}), 400
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-        query = """
-            INSERT INTO tasks (project_id, task_name, phase, completed)
-            VALUES (%s, %s, %s, %s)
-        """
-        cursor.execute(query, (
-            task_data['project_id'],
-            task_data['task_name'],
-            task_data['phase'],
-            task_data.get('completed', False)
-        ))
-        conn.commit()
-
-        return jsonify({
-            "message": "Task added successfully!",
-            "task_id": cursor.lastrowid
-        }), 201
-    except Error as e:
-        if conn:
-            conn.rollback()
-        return jsonify({"message": "Error adding task", "error": str(e)}), 500
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-if __name__ == '__main__':
-    project_bp.run(debug=True)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Error adding task to project %s", project_id)
+        return jsonify({"message": "Error adding task"}), 500
+    return jsonify({"message": "Task added successfully!", "task_id": task.task_id}), 201

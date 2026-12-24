@@ -1,68 +1,108 @@
-import React, { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import './editproject.css';
+import api from "../api";
+import "./editproject.css";
+
+const emptyProject = {
+  project_name: "",
+  location: "",
+  project_type: "",
+  sponsor: "",
+  budget: "",
+  project_area: "",
+  start_date: "",
+  end_date: "",
+};
 
 const EditProject = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { state } = useLocation(); // to get the project passed from the details page
-  const [formData, setFormData] = useState({
-    project_name: "",
-    location: "",
-    project_type: "",
-    sponsor: "",
-    budget: "",
-    project_area: "",
-    start_date: "",
-    end_date: "",
-  });
+  const { state } = useLocation();
+  const [formData, setFormData] = useState(emptyProject);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (state?.project) {
-      setFormData(state.project); // use data passed from the project details page if available
-    } else {
-      // fetch the project details if not passed via state
-      fetch(`http://localhost:5000/project_details/${id}`)
-        .then((response) => response.json())
-        .then((data) => setFormData(data))
-        .catch((error) => console.error("Error fetching project details:", error));
+      setFormData(state.project);
+      setLoading(false);
+      return undefined;
     }
+
+    let isCurrent = true;
+    api.get("/project_details", { params: { project: id } })
+      .then(({ data }) => {
+        if (isCurrent) setFormData(data);
+      })
+      .catch((requestError) => {
+        if (isCurrent) {
+          setError(
+            requestError.response?.data?.message
+              || requestError.response?.data?.error
+              || "Could not load project details."
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setLoading(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
   }, [id, state]);
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((current) => ({ ...current, [name]: value }));
   };
 
-  const handleFormSubmit = (e) => {
-    e.preventDefault();
-  
-    // Validation: Check if end date is before start date
-    if (new Date(formData.end_date) < new Date(formData.start_date)) {
-      alert("End date cannot be before start date.");
-      return; // Prevent form submission
+  const handleFormSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (
+      !formData.project_name?.trim()
+      || !formData.location?.trim()
+      || !formData.project_type?.trim()
+      || !formData.sponsor?.trim()
+      || !Number.isFinite(Number(formData.budget))
+      || Number(formData.budget) <= 0
+      || !Number.isFinite(Number(formData.project_area))
+      || Number(formData.project_area) <= 0
+      || !formData.start_date
+      || !formData.end_date
+    ) {
+      setError("Complete every field with a valid positive budget and area.");
+      return;
     }
-  
-    fetch(`http://localhost:5000/update_project/${id}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(formData),
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to update project");
-        }
-        return response.json();
-      })
-      .then(() => navigate(`/schedule/project/${id}`)) // redirect back to the project details page after successful update
-      .catch((error) => console.error("Error updating project:", error));
+    if (new Date(formData.end_date) < new Date(formData.start_date)) {
+      setError("End date must be on or after the start date.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.put(`/update_project/${id}`, formData);
+      navigate(`/schedule/project/${id}`);
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message
+          || requestError.response?.data?.error
+          || "Could not update project. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return <p className="loading-state" role="status">Loading project...</p>;
+  }
 
   return (
     <form onSubmit={handleFormSubmit} className="edit-project-form">
       <h2>Edit Project</h2>
+      {error && <p className="error-message" role="alert">{error}</p>}
       <label>
         Project Name:
         <input
@@ -70,6 +110,7 @@ const EditProject = () => {
           name="project_name"
           value={formData.project_name}
           onChange={handleInputChange}
+          maxLength={255}
           required
         />
       </label>
@@ -80,6 +121,7 @@ const EditProject = () => {
           name="location"
           value={formData.location}
           onChange={handleInputChange}
+          maxLength={255}
           required
         />
       </label>
@@ -90,6 +132,8 @@ const EditProject = () => {
           name="project_type"
           value={formData.project_type}
           onChange={handleInputChange}
+          maxLength={100}
+          required
         />
       </label>
       <label>
@@ -99,6 +143,8 @@ const EditProject = () => {
           name="sponsor"
           value={formData.sponsor}
           onChange={handleInputChange}
+          maxLength={255}
+          required
         />
       </label>
       <label>
@@ -108,6 +154,9 @@ const EditProject = () => {
           name="budget"
           value={formData.budget}
           onChange={handleInputChange}
+          min="0.01"
+          step="0.01"
+          required
         />
       </label>
       <label>
@@ -117,6 +166,9 @@ const EditProject = () => {
           name="project_area"
           value={formData.project_area}
           onChange={handleInputChange}
+          min="0.01"
+          step="0.01"
+          required
         />
       </label>
       <label>
@@ -126,6 +178,7 @@ const EditProject = () => {
           name="start_date"
           value={formData.start_date}
           onChange={handleInputChange}
+          required
         />
       </label>
       <label>
@@ -135,10 +188,17 @@ const EditProject = () => {
           name="end_date"
           value={formData.end_date}
           onChange={handleInputChange}
+          required
         />
       </label>
-      <button type="submit">Save Changes</button>
-      <button type="button" onClick={() => navigate(`/schedule/project/${id}`)}>
+      <button type="submit" disabled={saving}>
+        {saving ? "Saving..." : "Save Changes"}
+      </button>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => navigate(`/schedule/project/${id}`)}
+      >
         Cancel
       </button>
     </form>

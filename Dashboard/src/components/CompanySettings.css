@@ -1,0 +1,173 @@
+.company-settings-page {
+  box-sizing: border-box;
+  max-width: 1100px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 2rem;
+  color: #2d3748;
+  background: #f7f9fc;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.settings-header a {
+  color: #2a5c8b;
+  font-weight: 600;
+}
+
+.settings-header h1,
+.settings-card h2 {
+  margin: 0;
+}
+
+.settings-card {
+  margin-bottom: 1.5rem;
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 4px 12px rgba(45, 55, 72, 0.08);
+}
+
+.settings-card > p {
+  color: #667085;
+}
+
+.settings-card form,
+.template-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.settings-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.settings-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #cbd5e0;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.settings-card button {
+  align-self: end;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: #2a5c8b;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-card button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.settings-card button.secondary {
+  background: #667085;
+}
+
+.company-danger-zone {
+  border: 1px solid #e5a4a4;
+}
+
+.company-danger-zone h2 {
+  color: #9b1c1c;
+}
+
+.company-danger-zone p {
+  line-height: 1.5;
+}
+
+.company-danger-zone button.delete-company-button {
+  justify-self: start;
+  background: #9b1c1c;
+}
+
+.company-logo-preview {
+  grid-column: 1 / -1;
+  width: 120px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.template-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.template-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+  align-items: end;
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.new-template-form {
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.settings-message {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+}
+
+.settings-message.error {
+  color: #9b1c1c;
+  background: #fff5f5;
+}
+
+.settings-message.success {
+  color: #276749;
+  background: #f0fff4;
+}
+
+.settings-empty,
+.settings-loading {
+  padding: 1rem 0;
+  color: #667085;
+}
+
+@media (max-width: 700px) {
+  .company-settings-page {
+    padding: 1rem;
+  }
+
+  .settings-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .settings-card {
+    padding: 1rem;
+  }
+
+  .settings-card form,
+  .template-row {
+    grid-template-columns: 1fr;
+  }
+
+  .company-logo-preview {
+    grid-column: auto;
+  }
+}

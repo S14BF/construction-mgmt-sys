@@ -41,6 +41,15 @@
   margin:auto;
 }
 
+.auth-container {
+  height: auto;
+  min-height: 450px;
+}
+
+.auth-container .login-box {
+  min-height: 450px;
+}
+
 .login-box {
   display: flex;
   width: 100%;
@@ -119,6 +128,22 @@ background-image: url('/login_side_image.jpeg.jpg');
 
 .login-button:hover {
   background: #574bde;
+}
+
+.login-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.auth-page-link {
+  margin: 16px 0 0;
+  color: #555;
+  font-size: 14px;
+  text-align: center;
+}
+
+.auth-page-link a {
+  color: #574bde;
 }
 
 /* Media query for responsive design */

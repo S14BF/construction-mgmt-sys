@@ -1,4 +1,5 @@
-import React, { useRef } from "react";
+import { useRef } from "react";
+import PropTypes from "prop-types";
 import "./CostEstimation.css";
 import CostBreakdownChart from "./CostBreakdownChart";
 import html2canvas from "html2canvas";
@@ -42,15 +43,25 @@ const ResultDisplay = ({ result }) => {
           Likely range: {inr(result.estimate_low)} to {inr(result.estimate_high)} INR
         </p>
         <p>Rate: about {inr(result.cost_per_sqft)} INR per sq. ft.</p>
-        <p style={{ fontSize: "0.85em", opacity: 0.8 }}>
-          This is a rough estimate from a prototype model. Actual costs vary with site,
-          materials and contractor.
+        <p className="estimate-disclaimer" role="note">
+          {result.disclaimer || "Indicative only, based on synthetic data. Not a quotation."}
         </p>
         <h3>Cost Breakdown (typical shares)</h3>
         {result.contributions && <CostBreakdownChart data={result.contributions} />}
       </div>
     </div>
   );
+};
+
+ResultDisplay.propTypes = {
+  result: PropTypes.shape({
+    predicted_cost: PropTypes.number.isRequired,
+    estimate_low: PropTypes.number.isRequired,
+    estimate_high: PropTypes.number.isRequired,
+    cost_per_sqft: PropTypes.number.isRequired,
+    disclaimer: PropTypes.string,
+    contributions: PropTypes.objectOf(PropTypes.number),
+  }).isRequired,
 };
 
 export default ResultDisplay;

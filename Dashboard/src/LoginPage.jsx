@@ -1,48 +1,53 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import "./LoginPage.css"; // Ensure this file is in the same directory
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "./auth/AuthContext";
+import "./LoginPage.css";
 
 const LoginPage = () => {
   const navigate = useNavigate();
-  const [credentials, setCredentials] = useState({ username: "", password: "" });
+  const location = useLocation();
+  const { login, authError } = useAuth();
+  const [credentials, setCredentials] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleChange = (e) => {
-    setCredentials({ ...credentials, [e.target.name]: e.target.value });
+  const handleChange = (event) => {
+    setCredentials({ ...credentials, [event.target.name]: event.target.value });
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (credentials.username === "admin" && credentials.password === "admin123") {
-      navigate("/dashboard");
-    } else {
-      setError("Invalid username or password.");
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await login(credentials);
+      navigate(location.state?.from || "/dashboard", { replace: true });
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Could not sign in. Try again.");
+    } finally {
+      setSubmitting(false);
     }
-  };
-
-  const handleHomeClick = () => {
-    navigate("/"); // Redirect to home page
   };
 
   return (
     <div className="login-div">
       <div className="login-container">
-        {/* Home Icon */}
-        <div className="home-icon" onClick={handleHomeClick}>
+        <Link to="/" className="home-icon" aria-label="Home">
           <i className="fas fa-home"></i>
-        </div>
+        </Link>
         <div className="login-box">
           <div className="login-left">
-            <h1 className="login-title">Login</h1>
+            <h1 className="login-title">Sign in</h1>
             <form onSubmit={handleSubmit} className="login-form">
               <div className="form-group">
-                <label htmlFor="username" className="form-label">Username:</label>
+                <label htmlFor="email" className="form-label">Email:</label>
                 <input
-                  type="text"
-                  id="username"
-                  name="username"
-                  placeholder="Enter your username"
-                  value={credentials.username}
+                  type="email"
+                  id="email"
+                  name="email"
+                  autoComplete="username"
+                  placeholder="Enter your email"
+                  value={credentials.email}
                   onChange={handleChange}
                   className="form-input"
                   required
@@ -54,15 +59,29 @@ const LoginPage = () => {
                   type="password"
                   id="password"
                   name="password"
+                  autoComplete="current-password"
                   placeholder="Enter your password"
                   value={credentials.password}
                   onChange={handleChange}
                   className="form-input"
                   required
                 />
+                <p className="auth-page-link">
+                  <Link to="/forgot-password">Forgot password?</Link>
+                </p>
               </div>
-              {error && <p className="error-message">{error}</p>}
-              <button type="submit" className="login-button">Login</button>
+              {(error || authError) && (
+                <p className="error-message" role="alert">{error || authError}</p>
+              )}
+              <button type="submit" className="login-button" disabled={submitting}>
+                {submitting ? "Signing in..." : "Sign in"}
+              </button>
+              <p className="auth-page-link">
+                New to Ease My Construction? <Link to="/register">Register your company</Link>
+              </p>
+              <p className="auth-page-link">
+                <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link>
+              </p>
             </form>
           </div>
           <div className="login-right"></div>

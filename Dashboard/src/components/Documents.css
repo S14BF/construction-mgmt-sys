@@ -275,6 +275,39 @@
   font-style: italic;
 }
 
+.project-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  color: var(--dark);
+  font-weight: 600;
+}
+
+.project-selector select {
+  min-width: 220px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--gray);
+  border-radius: var(--border-radius);
+  background: white;
+  color: var(--dark);
+}
+
+.documents-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.btn-view {
+  background: var(--primary);
+  color: white;
+}
+
+.btn-view:hover {
+  background: var(--primary-light);
+  box-shadow: var(--shadow-sm);
+}
+
 /* Responsive Design */
 @media (max-width: 768px) {
   .documents-header {
@@ -300,7 +333,4 @@
   .file-name {
     max-width: 100px;
   }
-  
-
-  
 }

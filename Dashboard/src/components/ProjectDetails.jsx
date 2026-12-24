@@ -1,24 +1,21 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import api from "../api";
+import { useAuth } from "../auth/AuthContext";
 import "./projectdetails.css"; 
 
 const ProjectDetails = () => {
   const { id } = useParams(); // Get project ID from the route
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [project, setProject] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchProjectDetails = () => {
     setLoading(true);
-    fetch(`http://localhost:5000/project_details?project=${id}`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to fetch project details");
-        }
-        return response.json();
-      })
-      .then((data) => {
+    api.get("/project_details", { params: { project: id } })
+      .then(({ data }) => {
         if (data.project_id) {
           setProject(data);
         } else {
@@ -56,20 +53,24 @@ const ProjectDetails = () => {
             <p><strong>End Date:</strong> {project.end_date}</p>
           </div>
           <div className="project-actions">
-          <button
-              className="status-button" // Added Project Status Button
-              onClick={() => navigate(`/schedule/project-status/${id}`)}
-            >
-              Project Status
-            </button>
-            <button
-              className="edit-button-j"
-              onClick={() =>
-                navigate(`/schedule/edit-project/${id}`, { state: { project } })
-              }
-            >
-              Edit Project
-            </button>
+          {user.role === "Owner" && (
+            <>
+              <button
+                className="status-button"
+                onClick={() => navigate(`/schedule/project-status/${id}`)}
+              >
+                Project Status
+              </button>
+              <button
+                className="edit-button-j"
+                onClick={() =>
+                  navigate(`/schedule/edit-project/${id}`, { state: { project } })
+                }
+              >
+                Edit Project
+              </button>
+            </>
+          )}
             <button
               className="back-button"
               onClick={() => navigate("/schedule")}

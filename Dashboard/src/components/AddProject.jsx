@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../api";
 import "./addproject.css";
 
 const AddProject = () => {
@@ -16,6 +17,8 @@ const AddProject = () => {
   });
 
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -23,67 +26,57 @@ const AddProject = () => {
     setErrors((prevErrors) => ({ ...prevErrors, [name]: "" }));
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     const newErrors = {};
-    const today = new Date().toISOString().split("T")[0];
-    const namePattern = /^[a-zA-Z0-9\s]+$/; // Allow letters, numbers, spaces
 
-    // Project Name validation
     if (!formData.project_name.trim()) newErrors.project_name = "Project Name is required";
-    else if (!namePattern.test(formData.project_name)) newErrors.project_name = "Invalid characters in Project Name";
-
-    // Location validation
+    else if (formData.project_name.length > 255) newErrors.project_name = "Project Name must be 255 characters or fewer";
     if (!formData.location.trim()) newErrors.location = "Location is required";
-
-    // Project Type validation
+    else if (formData.location.length > 255) newErrors.location = "Location must be 255 characters or fewer";
     if (!formData.project_type) newErrors.project_type = "Project Type is required";
-
-    // Sponsor validation
     if (!formData.sponsor.trim()) newErrors.sponsor = "Sponsor is required";
-    else if (!namePattern.test(formData.sponsor)) newErrors.sponsor = "Invalid characters in Sponsor name";
-
-    // Budget validation
-    if (!formData.budget || formData.budget <= 0) newErrors.budget = "Budget must be greater than 0";
-
-    // Project Area validation
-    if (!formData.project_area || formData.project_area <= 0) newErrors.project_area = "Project Area must be greater than 0";
-
-    // Start Date validation
+    else if (formData.sponsor.length > 255) newErrors.sponsor = "Sponsor must be 255 characters or fewer";
+    if (!Number.isFinite(Number(formData.budget)) || Number(formData.budget) <= 0) {
+      newErrors.budget = "Budget must be a number greater than 0";
+    }
+    if (!Number.isFinite(Number(formData.project_area)) || Number(formData.project_area) <= 0) {
+      newErrors.project_area = "Project Area must be a number greater than 0";
+    }
     if (!formData.start_date) newErrors.start_date = "Start Date is required";
-    else if (formData.start_date < today) newErrors.start_date = "Start Date cannot be in the past";
-
-    // End Date validation
     if (!formData.end_date) newErrors.end_date = "End Date is required";
-    else if (formData.start_date && formData.end_date && new Date(formData.start_date) > new Date(formData.end_date)) {
+    else if (
+      formData.start_date
+      && new Date(formData.start_date) > new Date(formData.end_date)
+    ) {
       newErrors.end_date = "End Date must be after Start Date";
     }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
+      setSubmitError("Please correct the highlighted fields.");
       return;
     }
 
-    // Sending data to backend
-    fetch("http://localhost:5000/schedule/add_project", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(formData),
-    })
-      .then((response) => response.json())
-      .then((data) => {
-        if (data.message === "Project added successfully!") {
-          alert("Project added successfully!");
-          navigate("/schedule");
-        } else {
-          alert(data.message || "Error adding project");
-        }
-      })
-      .catch(() => {
-        alert("Error adding project. Please try again later.");
-      });
+    setErrors({});
+    setSubmitting(true);
+    try {
+      const { data } = await api.post("/schedule/add_project", formData);
+      if (!data.project_id) {
+        setSubmitError(data.message || "Project could not be created.");
+        return;
+      }
+      navigate("/schedule");
+    } catch (error) {
+      setSubmitError(
+        error.response?.data?.message
+          || error.response?.data?.error
+          || "Project could not be created. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -100,6 +93,8 @@ const AddProject = () => {
                 value={formData.project_name} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                maxLength={255}
+                required
               />
               {errors.project_name && <p className="error-message">{errors.project_name}</p>}
             </div>
@@ -112,6 +107,8 @@ const AddProject = () => {
                 value={formData.location} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                maxLength={255}
+                required
               />
               {errors.location && <p className="error-message">{errors.location}</p>}
             </div>
@@ -125,6 +122,7 @@ const AddProject = () => {
                 value={formData.project_type} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                required
               >
                 <option value="">Select Project Type</option>
                 <option value="Residential">Residential</option>
@@ -143,6 +141,8 @@ const AddProject = () => {
                 value={formData.sponsor} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                maxLength={255}
+                required
               />
               {errors.sponsor && <p className="error-message">{errors.sponsor}</p>}
             </div>
@@ -158,6 +158,7 @@ const AddProject = () => {
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
                 min="1"
+                required
               />
               {errors.budget && <p className="error-message">{errors.budget}</p>}
             </div>
@@ -171,6 +172,7 @@ const AddProject = () => {
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
                 min="1"
+                required
               />
               {errors.project_area && <p className="error-message">{errors.project_area}</p>}
             </div>
@@ -185,6 +187,7 @@ const AddProject = () => {
                 value={formData.start_date} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                required
               />
               {errors.start_date && <p className="error-message">{errors.start_date}</p>}
             </div>
@@ -197,17 +200,19 @@ const AddProject = () => {
                 value={formData.end_date} 
                 onChange={handleInputChange}
                 className="dashboard-input-addp"
+                required
               />
               {errors.end_date && <p className="error-message">{errors.end_date}</p>}
             </div>
           </div>
 
+          {submitError && <p className="error-message" role="alert">{submitError}</p>}
           <div className="form-actions">
             <button type="button" onClick={() => navigate("/schedule")} className="secondary-button">
               Cancel
             </button>
-            <button type="submit" className="primary-button">
-              Save Project
+            <button type="submit" className="primary-button" disabled={submitting}>
+              {submitting ? "Saving..." : "Save Project"}
             </button>
           </div>
         </form>

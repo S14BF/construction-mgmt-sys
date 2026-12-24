@@ -1,0 +1,70 @@
+{
+  "trained_at_utc": "2026-12-24T14:26:23+00:00",
+  "dataset": {
+    "file": "construction_cost_dataset.csv",
+    "rows": 1500,
+    "type": "SYNTHETIC (rate-based). A high score here does NOT mean real-world accuracy."
+  },
+  "features": [
+    "Area",
+    "Floors",
+    "Location",
+    "Quality",
+    "Type"
+  ],
+  "target": "CostPerSqFt",
+  "input_ranges": {
+    "Area": [
+      400,
+      11890
+    ],
+    "Floors": [
+      1,
+      6
+    ],
+    "note": "Random Forests cannot extrapolate. Estimates outside these ranges are unreliable."
+  },
+  "model": "RandomForestRegressor",
+  "best_params": {
+    "max_depth": 10,
+    "min_samples_leaf": 4,
+    "n_estimators": 400
+  },
+  "baseline_cv": {
+    "mae_mean": 605.607676875,
+    "r2_mean": -0.0011336285626117881
+  },
+  "cross_validation": {
+    "mae_mean": 122.34813176958554,
+    "mae_std": 4.748596834669819,
+    "folds": 5
+  },
+  "test_metrics": {
+    "mae_inr_per_sqft": 134.79135457551703,
+    "rmse_inr_per_sqft": 179.34221274682375,
+    "r2": 0.9416785180714583,
+    "mape_percent": 5.460812308830132
+  },
+  "feature_importance": {
+    "Quality_Premium": 0.5835,
+    "Type_Commercial": 0.0858,
+    "Quality_Standard": 0.076,
+    "Type_Industrial": 0.0559,
+    "Location_Rural": 0.0534,
+    "Location_Urban": 0.0528,
+    "Quality_Basic": 0.0445,
+    "Type_Residential": 0.0253,
+    "Area": 0.0178,
+    "Floors": 0.0051
+  },
+  "estimate_range_ratio": {
+    "low": 0.8996640836144187,
+    "high": 1.1029639862862497,
+    "meaning": "range = estimate x low .. estimate x high (90% of out-of-fold cases)"
+  },
+  "library_versions": {
+    "scikit-learn": "1.5.2",
+    "pandas": "2.2.3",
+    "numpy": "2.1.3"
+  }
+}

@@ -1,27 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import './DashboardNavbar.css'; // External CSS for styling
 
 const DashboardSidebar = () => {
   const [isOpen, setIsOpen] = useState(false); // State to track drawer visibility
+  const [logoutError, setLogoutError] = useState('');
+  const { user, logout } = useAuth();
 
   // Function to toggle the drawer visibility
   const toggleDrawer = () => {
     setIsOpen(!isOpen);
   };
 
-  // Function to close the sidebar if clicking outside of it
-  const handleClickOutside = (event) => {
-    if (isOpen && !event.target.closest('.dashboard-sidebar') && !event.target.closest('.hamburger-icon')) {
-      setIsOpen(false); // Close sidebar if clicked outside
+  const handleLogout = async () => {
+    setLogoutError('');
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error.response?.data?.error || 'Could not sign out. Please try again.');
     }
   };
 
-  // Add event listener when component is mounted
   useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (isOpen && !event.target.closest('.dashboard-sidebar') && !event.target.closest('.hamburger-icon')) {
+        setIsOpen(false);
+      }
+    };
+
     document.addEventListener('click', handleClickOutside);
     return () => {
-      document.removeEventListener('click', handleClickOutside); // Clean up event listener
+      document.removeEventListener('click', handleClickOutside);
     };
   }, [isOpen]);
 
@@ -39,11 +49,36 @@ const DashboardSidebar = () => {
             </Link>
           </li>
           <li className="sidebar-item">
-            <Link to="/login" className="sidebar-link">
-              <i className="fas fa-sign-in-alt"></i> Login
+            <span className="sidebar-account">
+              {user?.full_name} · {user?.role}
+            </span>
+          </li>
+          {user?.role === 'Owner' && (
+            <li className="sidebar-item">
+              <Link to="/team" className="sidebar-link">
+                <i className="fas fa-users"></i> Team
+              </Link>
+            </li>
+          )}
+          {user?.role === 'Owner' && (
+            <li className="sidebar-item">
+              <Link to="/company/settings" className="sidebar-link">
+                <i className="fas fa-sliders-h"></i> Company settings
+              </Link>
+            </li>
+          )}
+          <li className="sidebar-item">
+            <Link to="/account/password" className="sidebar-link">
+              <i className="fas fa-key"></i> Change password
             </Link>
           </li>
+          <li className="sidebar-item">
+            <button type="button" className="sidebar-link sidebar-button" onClick={handleLogout}>
+              <i className="fas fa-sign-out-alt"></i> Sign out
+            </button>
+          </li>
         </ul>
+        {logoutError && <p className="sidebar-error" role="alert">{logoutError}</p>}
       </div>
 
       {/* Hamburger Icon */}

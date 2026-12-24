@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import api from "../api";
 import { FiCheck, FiTrash2, FiPlus, FiArrowLeft, FiActivity } from 'react-icons/fi';
 import './projectstatus.css';
 
@@ -16,7 +16,7 @@ const ProjectStatus = ({ projectId }) => {
     const fetchProjectStatus = async () => {
       try {
         setIsLoading(true);
-        const response = await axios.get(`http://localhost:5000/project_status/${projectId}`);
+        const response = await api.get(`/project_status/${projectId}`);
         setTasks(response.data.tasks);
         setCompletionPercentage(response.data.completion_percentage);
       } catch (err) {
@@ -32,8 +32,8 @@ const ProjectStatus = ({ projectId }) => {
 
   const handleTaskCompletion = async (taskId, completed) => {
     try {
-      await axios.put(`http://localhost:5000/update_task/${taskId}`, { completed: !completed });
-      const response = await axios.get(`http://localhost:5000/project_status/${projectId}`);
+      await api.put(`/update_task/${taskId}`, { completed: !completed });
+      const response = await api.get(`/project_status/${projectId}`);
       setTasks(response.data.tasks);
       setCompletionPercentage(response.data.completion_percentage);
     } catch (err) {
@@ -50,12 +50,12 @@ const ProjectStatus = ({ projectId }) => {
 
     try {
       setError(null);
-      await axios.post(`http://localhost:5000/add_task`, {
+      await api.post("/add_task", {
         project_id: projectId,
         task_name: newTask.task_name.trim(),
         phase: newTask.phase.trim(),
       });
-      const response = await axios.get(`http://localhost:5000/project_status/${projectId}`);
+      const response = await api.get(`/project_status/${projectId}`);
       setTasks(response.data.tasks);
       setCompletionPercentage(response.data.completion_percentage);
       setNewTask({ task_name: '', phase: '' });
@@ -67,8 +67,8 @@ const ProjectStatus = ({ projectId }) => {
 
   const handleDeleteTask = async (taskId) => {
     try {
-      await axios.delete(`http://localhost:5000/delete_task/${taskId}`);
-      const response = await axios.get(`http://localhost:5000/project_status/${projectId}`);
+      await api.delete(`/delete_task/${taskId}`);
+      const response = await api.get(`/project_status/${projectId}`);
       setTasks(response.data.tasks);
       setCompletionPercentage(response.data.completion_percentage);
     } catch (err) {

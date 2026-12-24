@@ -56,6 +56,40 @@
   letter-spacing: -0.5px;
 }
 
+.dashboard-company {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.dashboard-company-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: white;
+}
+
+.dashboard-company-name {
+  margin: 0.35rem 0 0;
+  color: var(--gray);
+  font-weight: 600;
+}
+
+.dashboard-error {
+  margin: 1rem 2rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--border-radius);
+  color: #9b1c1c;
+  background: #fff5f5;
+}
+
+.dashboard-empty {
+  padding: 2rem 0;
+  color: var(--gray);
+  text-align: center;
+}
+
 .meetings-badge {
   display: flex;
   align-items: center;
@@ -330,6 +364,14 @@
 
 .cost-card .card-icon {
   color: var(--success);
+}
+
+.settings-card-dashboard {
+  border-color: var(--accent);
+}
+
+.settings-card-dashboard .card-icon {
+  color: var(--primary);
 }
 
 .card h3 {

@@ -101,6 +101,24 @@
   transition: background-color 0.3s, transform 0.2s;
 }
 
+.sidebar-account {
+  display: block;
+  padding: 10px 15px;
+  color: white;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-button {
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-error {
+  padding: 0 12px;
+  color: #ffd1d1;
+}
+
 /* Styling for Icons */
 .sidebar-link i {
   margin-right: 10px; /* Space between icon and text */

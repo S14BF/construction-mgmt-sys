@@ -1,62 +1,102 @@
-from flask import Flask, request, jsonify
-from flask import Blueprint, request, jsonify, Flask
-from flask_cors import CORS
-import os
-
 import json
-from sentence_transformers import SentenceTransformer, util
+import logging
+import os
+from threading import Lock
 
-chatbot_bp = Blueprint('chatbot', __name__)
-CORS(chatbot_bp)
+from flask import Blueprint, jsonify, request
 
+from ..security import roles_required
+
+log = logging.getLogger(__name__)
+chatbot_bp = Blueprint("chatbot", __name__)
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-dataset_path = os.path.join(BASE_DIR, "construction_dataset.json")
+DATASET_PATH = os.path.join(BASE_DIR, "construction_dataset.json")
 
-# Check if dataset file exists
-if not os.path.exists(dataset_path):
-    raise FileNotFoundError(f"Dataset file not found: {dataset_path}")
-
-# Load dataset
-with open(dataset_path, "r", encoding="utf-8") as f:
-    data = json.load(f)
+_resources = None
+_load_attempted = False
+_load_lock = Lock()
 
 
-# Load model
-model = SentenceTransformer("all-MiniLM-L6-v2")
+def _load_resources():
+    with open(DATASET_PATH, "r", encoding="utf-8") as dataset_file:
+        data = json.load(dataset_file)
+    if not isinstance(data, list) or not data:
+        raise ValueError("Chatbot dataset must contain at least one response")
+    if any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("query"), str)
+        or not isinstance(item.get("response"), str)
+        for item in data
+    ):
+        raise ValueError("Chatbot dataset entries must have query and response text")
 
-# Precompute embeddings for dataset queries
-dataset_queries = [item["query"] for item in data]
-query_embeddings = model.encode(dataset_queries, convert_to_tensor=True)
+    from sentence_transformers import SentenceTransformer, util
 
-# Create a dictionary for quick keyword-based matching
-keyword_responses = {item["query"].lower(): item["response"] for item in data}
+    model = SentenceTransformer("all-MiniLM-L6-v2")
+    queries = [item["query"] for item in data]
+    query_embeddings = model.encode(queries, convert_to_tensor=True)
+    keyword_responses = {
+        item["query"].lower(): item["response"] for item in data
+    }
+    return model, util, data, query_embeddings, keyword_responses
+
+
+def _get_resources():
+    global _resources, _load_attempted
+    if _load_attempted:
+        return _resources
+
+    with _load_lock:
+        if _load_attempted:
+            return _resources
+        try:
+            _resources = _load_resources()
+        except (ImportError, OSError, RuntimeError, ValueError):
+            log.exception("Chatbot model or dataset could not be loaded")
+            _resources = None
+        _load_attempted = True
+    return _resources
+
 
 @chatbot_bp.route("/")
+@roles_required("Owner")
 def home():
-    return jsonify({"message": "Welcome to Construction Chatbot! Ask me queries about construction."})
+    return jsonify(
+        {"message": "Welcome to Construction Chatbot! Ask me queries about construction."}
+    )
+
 
 @chatbot_bp.route("/chat", methods=["POST"])
+@roles_required("Owner")
 def chat():
-    user_query = request.json.get("query", "").lower()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    user_query = payload.get("query")
+    if not isinstance(user_query, str) or not user_query.strip():
+        return jsonify({"error": "A non-empty query is required"}), 400
+    if len(user_query) > 2000:
+        return jsonify({"error": "Query must be 2,000 characters or fewer"}), 400
 
-    # Compute the embedding for the user query
-    user_query_embedding = model.encode(user_query, convert_to_tensor=True)
+    resources = _get_resources()
+    if resources is None:
+        return jsonify({"error": "Chatbot model is unavailable"}), 503
 
-    # Find the closest match using cosine similarity
-    similarities = util.cos_sim(user_query_embedding, query_embeddings)
-    best_match_idx = similarities.argmax().item()
+    model, util, data, query_embeddings, keyword_responses = resources
+    normalized_query = user_query.strip().lower()
+    try:
+        query_embedding = model.encode(normalized_query, convert_to_tensor=True)
+        similarities = util.cos_sim(query_embedding, query_embeddings)
+        best_match_idx = similarities.argmax().item()
+    except (OSError, RuntimeError, ValueError):
+        log.exception("Chatbot inference failed")
+        return jsonify({"error": "Chatbot model is unavailable"}), 503
 
-    # If similarity is high, return dataset response
     if similarities[0][best_match_idx] > 0.7:
         return jsonify({"response": data[best_match_idx]["response"]})
 
-    # If no close match → Check for keywords
-    for keyword in keyword_responses:
-        if keyword in user_query:
-            return jsonify({"response": keyword_responses[keyword]})
+    for keyword, response in keyword_responses.items():
+        if keyword in normalized_query:
+            return jsonify({"response": response})
 
-    # If nothing matches → Fallback response
     return jsonify({"response": "Sorry, I didn't understand that. Can you rephrase?"})
-
-if __name__ == "_main_":
-    chatbot_bp.run(debug=True)

@@ -1,43 +1,70 @@
-import React, { useState } from "react";
 import { BrowserRouter as Router, Route, Routes } from "react-router-dom";
 import Dashboard from "./components/homepage/Dashboard";
 import Body from "./components/homepage/Body";
-import Navbar from "./components/homepage/NavBar"; 
+import Navbar from "./components/homepage/NavBar";
 import Documents from "./components/Documents";
 import LoginPage from "./LoginPage";
 import MainContent from "./MainContent";
 import CostEstMain from "./CostEstMain";
-import Chatbot from "./components/Chatbot/Chatbot"; // Import the Chatbot component
+import CompanySettings from "./components/CompanySettings";
+import Chatbot from "./components/Chatbot/Chatbot";
 import Gallery from "./components/homepage/Gallery";
 import Meetings from "./components/schedule_meeting/Meetings";
-//import Notifications from "./components/schedule_meeting/Notifications";
-//import Sidebar from "./components/schedule_meeting/Sidebar";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
+import AcceptInvite from "./auth/AcceptInvite";
+import ChangePassword from "./auth/ChangePassword";
+import ForgotPassword from "./auth/ForgotPassword";
+import {
+  CompanyDeletionComplete,
+  PrivacyPolicy,
+  TermsOfService,
+} from "./LegalPages";
+import ProtectedRoute from "./auth/ProtectedRoute";
+import RegisterCompany from "./auth/RegisterCompany";
+import ResetPassword from "./auth/ResetPassword";
+import TeamManagement from "./auth/TeamManagement";
 
-function App() {
-  const [isChatbotOpen, setIsChatbotOpen] = useState(false); // State to manage chatbot visibility
-
-  // Function to toggle the chatbot visibility
-  const toggleChatbot = () => {
-    setIsChatbotOpen((prev) => !prev);
-  };
-
+function AppRoutes() {
+  const { user } = useAuth();
   return (
-    <Router>
-      
-        <Routes>
-          <Route path="/" element={<><Navbar /><Body /></>} />
-          <Route path="/home" element={<><Navbar /><Body /></>} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/gallery" element={<Gallery />} />
-          
+    <>
+      <Routes>
+        <Route path="/" element={<><Navbar /><Body /></>} />
+        <Route path="/home" element={<><Navbar /><Body /></>} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterCompany />} />
+        <Route path="/accept-invite" element={<AcceptInvite />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/company-deleted" element={<CompanyDeletionComplete />} />
+        <Route path="/gallery" element={<Gallery />} />
+
+        <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/meetings" element={<Meetings />} />
           <Route path="/schedule/*" element={<MainContent />} />
           <Route path="/document" element={<Documents />} />
+          <Route path="/account/password" element={<ChangePassword />} />
+        </Route>
+        <Route element={<ProtectedRoute roles={["Owner"]} />}>
           <Route path="/cost" element={<CostEstMain />} />
-        </Routes>
+          <Route path="/team" element={<TeamManagement />} />
+          <Route path="/company/settings" element={<CompanySettings />} />
+        </Route>
+      </Routes>
+      {user?.role === "Owner" && <Chatbot />}
+    </>
+  );
+}
 
-        <Chatbot />
+function App() {
+  return (
+    <Router>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </Router>
   );
 }

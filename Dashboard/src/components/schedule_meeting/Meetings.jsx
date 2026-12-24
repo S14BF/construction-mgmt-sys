@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import { Link } from "react-router-dom";
+import api from "../../api";
+import { useAuth } from "../../auth/AuthContext";
 import "./meetings.css";
 
 function Meetings() {
+  const { user } = useAuth();
+  const isOwner = user.role === "Owner";
   const [meetings, setMeetings] = useState([]);
   const [meetingId, setMeetingId] = useState(null);
   const [meetingTopic, setMeetingTopic] = useState("");
@@ -26,8 +29,8 @@ function Meetings() {
   //changes done shreya -2 april
   const fetchMeetings = () => {
     setIsLoading(true);
-    axios
-      .get("http://localhost:5000/meetings")
+    api
+      .get("/meetings")
       .then((response) => {
         let updatedMeetings = response.data.map((meeting) => {
           const meetingDate = new Date(meeting.date_time);
@@ -110,8 +113,8 @@ function Meetings() {
     };
 
     const request = meetingId
-      ? axios.put(`http://localhost:5000/meetings/${meetingId}`, meetingData, config)
-      : axios.post("http://localhost:5000/meetings", meetingData, config);
+      ? api.put(`/meetings/${meetingId}`, meetingData, config)
+      : api.post("/meetings", meetingData, config);
 
     request
       .then(() => {
@@ -145,8 +148,8 @@ function Meetings() {
   const handleDelete = (id) => {
     if (window.confirm("Are you sure you want to delete this meeting?")) {
       setIsLoading(true);
-      axios
-        .delete(`http://localhost:5000/meetings/${id}`)
+      api
+        .delete(`/meetings/${id}`)
         .then(() => {
           fetchMeetings();
         })
@@ -203,7 +206,7 @@ function Meetings() {
           </div>
         )}
 
-        <section className="meeting-form-section">
+        {isOwner && <section className="meeting-form-section">
           <div className="form-container">
             <h2>{meetingId ? "Edit Meeting" : "Schedule New Meeting"}</h2>
             
@@ -322,7 +325,7 @@ function Meetings() {
               </div>
             </form>
           </div>
-        </section>
+        </section>}
 
         <section className="meetings-list-section">
           <div className="list-header">
@@ -393,20 +396,24 @@ function Meetings() {
                   </div>
 
                   <div className="card-footer">
-                    <button
-                      onClick={() => handleEdit(meeting)}
-                      className="edit-button"
-                      disabled={isLoading}
-                    >
-                      <i className="fas fa-edit"></i> Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(meeting.id)}
-                      className="delete-button"
-                      disabled={isLoading}
-                    >
-                      <i className="fas fa-trash"></i> Delete
-                    </button>
+                    {isOwner && (
+                      <>
+                        <button
+                          onClick={() => handleEdit(meeting)}
+                          className="edit-button"
+                          disabled={isLoading}
+                        >
+                          <i className="fas fa-edit"></i> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(meeting.id)}
+                          className="delete-button"
+                          disabled={isLoading}
+                        >
+                          <i className="fas fa-trash"></i> Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

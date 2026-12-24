@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
+import api from "../../api";
 import "./CostEstimation.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
 // Used until the real limits arrive from /model-info
 const DEFAULT_LIMITS = { area: [400, 11890], floors: [1, 6] };
@@ -19,14 +18,15 @@ const CostEstimationForm = ({ onResult }) => {
 
   // Ask the backend what ranges the model was trained on
   useEffect(() => {
-    fetch(`${API_URL}/model-info`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((info) => {
+    api.get("/model-info")
+      .then(({ data: info }) => {
         if (info && info.input_ranges) {
           setLimits({ area: info.input_ranges.Area, floors: info.input_ranges.Floors });
         }
       })
-      .catch(() => {}); // keep the defaults if the backend is not reachable yet
+      .catch((error) => {
+        console.error("Could not load cost model limits:", error);
+      });
   }, []);
 
   const validateInputs = () => {
@@ -61,23 +61,16 @@ const CostEstimationForm = ({ onResult }) => {
 
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/predict`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-
-      if (response.ok) {
-        onResult(data);
-      } else {
-        const details = data.details ? ` ${data.details.join(". ")}` : "";
-        setSubmitError(`${data.error || "Something went wrong."}${details}`);
-        onResult(null);
-      }
+      const { data } = await api.post("/predict", payload);
+      onResult(data);
     } catch (error) {
       console.error("Fetch Error:", error);
-      setSubmitError("Could not reach the server. Is the backend running?");
+      const data = error.response?.data;
+      const details = data?.details ? ` ${data.details.join(". ")}` : "";
+      setSubmitError(
+        data ? `${data.error || data.message || "Something went wrong."}${details}` :
+          "Could not reach the server. Is the backend running?"
+      );
       onResult(null);
     } finally {
       setLoading(false);

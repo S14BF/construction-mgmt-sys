@@ -1,98 +1,130 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import api from '../api';
+import { useAuth } from '../auth/AuthContext';
 import './Documents.css';
-import { FaUpload, FaTrash, FaFileAlt, FaHome, FaEye } from 'react-icons/fa'; // Import FaEye for View icon
+import {
+  FaDownload,
+  FaEye,
+  FaFileAlt,
+  FaHome,
+  FaTrash,
+  FaUpload,
+} from 'react-icons/fa';
+
+const DOCUMENT_CATEGORIES = {
+  Owner: [
+    "7/12 | Property Card", "NA Order", "Mojani Nakasha",
+    "Final Layout", "Land Resume Paid Receipt", "Aadhar Card",
+    "Pan Card", "Cancelled Cheque", "8 A Document", "Other"
+  ],
+  Architect: [
+    "Design Draft", "Final Design", "Sanctional Plan",
+    "Sanction Order", "3D Design"
+  ],
+  Sales: [
+    "Search History", "7/12 Property card",
+    "Sanction Plan", "KMC Order", "Sale Deed"
+  ],
+};
+
+const errorMessage = (error) =>
+  error.response?.data?.error || "The document request could not be completed.";
 
 const Documents = () => {
-  const [role, setRole] = useState('Admin');
+  const { user } = useAuth();
+  const [role, setRole] = useState(user.role);
+  const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [files, setFiles] = useState({});
   const [uploadedDocs, setUploadedDocs] = useState([]);
-
-  const fetchUploadedDocs = async () => {
-    try {
-      const response = await axios.get('http://localhost:5000/api/documents');
-      setUploadedDocs(response.data);
-    } catch (error) {
-      console.error("Error fetching documents:", error);
-      alert(`Failed to fetch documents. Server responded with: ${error.response ? error.response.data.error : error.message}`);
-    }
-  };
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchUploadedDocs();
+    let isCurrent = true;
+    api.get('/projects_list')
+      .then(({ data }) => {
+        if (!isCurrent) return;
+        setProjects(data);
+        if (data.length) setSelectedProjectId(String(data[0].project_id));
+      })
+      .catch((requestError) => {
+        if (isCurrent) setError(errorMessage(requestError));
+      });
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
-  const handleRoleChange = (selectedRole) => {
-    setRole(selectedRole);
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setUploadedDocs([]);
+      return undefined;
+    }
+
+    let isCurrent = true;
+    setError('');
+    api.get('/documents', { params: { project_id: selectedProjectId } })
+      .then(({ data }) => {
+        if (isCurrent) setUploadedDocs(data);
+      })
+      .catch((requestError) => {
+        if (isCurrent) setError(errorMessage(requestError));
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [selectedProjectId]);
+
+  const handleFileChange = (documentName, event) => {
+    const file = event.target.files?.[0];
+    if (file) setFiles((previous) => ({ ...previous, [documentName]: file }));
   };
 
-  const handleFileChange = (document, e) => {
-    const existingDoc = uploadedDocs.find(doc => doc.document_name === document);
-    if (existingDoc) {
-      alert("Please delete the existing file before uploading a new one.");
-      return;
-    }
-    setFiles({ ...files, [document]: e.target.files[0] });
-  };
-
-  const handleUpload = async (document) => {
-    const file = files[document];
-    if (!file) return alert("Please select a file to upload.");
-
-    const existingDoc = uploadedDocs.find(doc => doc.document_name === document);
-    if (existingDoc) {
-      return alert("A file already exists for this document. Please delete the existing file first.");
-    }
+  const handleUpload = async (documentName) => {
+    const file = files[documentName];
+    if (!selectedProjectId || !file) return;
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('role', role);
-    formData.append('document', document);
+    formData.append('document', documentName);
+    formData.append('project_id', selectedProjectId);
 
     try {
-      const response = await axios.post('http://localhost:5000/api/upload', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-      alert(`Uploaded ${document} successfully.`);
-      setUploadedDocs([...uploadedDocs, { id: response.data.id, document_name: document, file_path: response.data.file_path }]); // Include file path in uploadedDocs
-      setFiles({ ...files, [document]: null });
-    } catch (error) {
-      console.error("Error uploading file:", error.response);
-      alert(`Failed to upload file. Server responded with: ${error.response ? error.response.data.error : error.message}`);
+      const { data } = await api.post('/documents', formData);
+      setUploadedDocs((previous) => [...previous, data]);
+      setFiles((previous) => ({ ...previous, [documentName]: null }));
+      setError('');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
     }
   };
 
   const handleDelete = async (documentId) => {
     try {
-      await axios.delete(`http://localhost:5000/api/delete/${documentId}`);
-      alert(`Deleted document successfully.`);
-      setUploadedDocs(uploadedDocs.filter(doc => doc.id !== documentId));
-    } catch (error) {
-      console.error("Error deleting file:", error.response);
-      alert(`Failed to delete file. Server responded with: ${error.response ? error.response.data.error : error.message}`);
+      await api.delete(`/documents/${documentId}`);
+      setUploadedDocs((previous) => previous.filter((doc) => doc.id !== documentId));
+      setError('');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
     }
   };
 
-  const documents = {
-    Admin: [
-      "7/12 | Property Card", "NA Order", "Mojani Nakasha",
-      "Final Layout", "Land Resume Paid Receipt", "Aadhar Card",
-      "Pan Card", "Cancelled Cheque", "8 A Document", "Other"
-    ],
-    Architect: [
-      "Design Draft", "Final Design", "Sanctional Plan",
-      "Sanction Order", "3D Design"
-    ],
-    Sales: [
-      "Search History", "7/12 Property card",
-      "Sanction Plan", "KMC Order", "Sale Deed"
-    ],
+  const openDocument = async (documentId, disposition) => {
+    try {
+      const { data } = await api.get(
+        `/documents/${documentId}/signed-url`,
+        { params: { disposition } }
+      );
+      const apiOrigin = new URL(api.defaults.baseURL, window.location.origin).origin;
+      window.location.assign(new URL(data.url, apiOrigin).toString());
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
   };
 
-  const currentDocuments = documents[role] || [];
+  const currentDocuments = DOCUMENT_CATEGORIES[user.role === 'Owner' ? role : user.role] || [];
 
   return (
     <div className="documents-container">
@@ -104,105 +136,135 @@ const Documents = () => {
           </Link>
           <h1 className="documents-title">Documents Management</h1>
         </div>
-        <div className="role-tabs">
-          <button
-            className={`role-tab ${role === 'Admin' ? 'active' : ''}`}
-            onClick={() => handleRoleChange('Admin')}
-          >
-            Owner
-          </button>
-          <button
-            className={`role-tab ${role === 'Architect' ? 'active' : ''}`}
-            onClick={() => handleRoleChange('Architect')}
-          >
-            Architect
-          </button>
-          <button
-            className={`role-tab ${role === 'Sales' ? 'active' : ''}`}
-            onClick={() => handleRoleChange('Sales')}
-          >
-            Sales
-          </button>
-        </div>
+        {user.role === 'Owner' ? (
+          <div className="role-tabs">
+            {Object.keys(DOCUMENT_CATEGORIES).map((category) => (
+              <button
+                key={category}
+                className={`role-tab ${role === category ? 'active' : ''}`}
+                onClick={() => setRole(category)}
+                type="button"
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="role-tabs">
+            <span className="role-tab active">{user.role}</span>
+          </div>
+        )}
       </div>
 
       <div className="documents-content">
-        <div className="documents-list">
-          {currentDocuments.length ? (
-            currentDocuments.map((doc, index) => {
-              const uploadedDoc = uploadedDocs.find(uploadedDoc => uploadedDoc.document_name === doc);
-              const isUploaded = !!uploadedDoc;
-              const fileName = files[doc]?.name || '';
-              
+        <label className="project-selector">
+          Project
+          <select
+            value={selectedProjectId}
+            onChange={(event) => {
+              setSelectedProjectId(event.target.value);
+              setFiles({});
+            }}
+            disabled={!projects.length}
+          >
+            {projects.length ? (
+              projects.map((project) => (
+                <option key={project.project_id} value={project.project_id}>
+                  {project.project_name}
+                </option>
+              ))
+            ) : (
+              <option value="">No projects available</option>
+            )}
+          </select>
+        </label>
+
+        {error && <p className="documents-error" role="alert">{error}</p>}
+        {!projects.length ? (
+          <p className="no-documents">Create a project before uploading documents.</p>
+        ) : (
+          <div className="documents-list">
+            {currentDocuments.map((documentName) => {
+              const uploadedDoc = uploadedDocs.find(
+                (doc) => doc.document_name === documentName && doc.role === role
+              );
+              const selectedFile = files[documentName];
+
               return (
-                <div className="document-card" key={index}>
+                <div className="document-card" key={documentName}>
                   <div className="document-info">
                     <FaFileAlt className="document-icon" />
                     <div>
-                      <h3 className="document-name">{doc}</h3>
-                      {isUploaded ? (
-                        <span className="document-status uploaded">Uploaded</span>
+                      <h3 className="document-name">{documentName}</h3>
+                      {uploadedDoc ? (
+                        <>
+                          <span className="document-status uploaded">Uploaded</span>
+                          <span className="file-name">{uploadedDoc.original_filename}</span>
+                        </>
                       ) : (
                         <span className="document-status missing">Not Uploaded</span>
                       )}
                     </div>
                   </div>
-                  
+
                   <div className="document-actions">
                     <div className="file-input-container">
                       <label className="file-input-label">
                         <input
+                          key={uploadedDoc ? `uploaded-${uploadedDoc.id}` : `${selectedProjectId}-${documentName}`}
                           type="file"
-                          onChange={(e) => handleFileChange(doc, e)}
+                          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                          onChange={(event) => handleFileChange(documentName, event)}
                           className="file-input"
-                          disabled={isUploaded}
+                          disabled={!!uploadedDoc}
                         />
-                        <span className={`file-input-button ${isUploaded ? 'disabled' : ''}`}>
-                          {isUploaded ? 'File Uploaded' : 'Choose File'}
+                        <span className={`file-input-button ${uploadedDoc ? 'disabled' : ''}`}>
+                          {uploadedDoc ? 'File Uploaded' : 'Choose File'}
                         </span>
                       </label>
-                      {fileName && <span className="file-name">{fileName}</span>}
+                      {selectedFile && <span className="file-name">{selectedFile.name}</span>}
                     </div>
-                    
+
                     <button
-                      className={`btn btn-upload ${isUploaded ? 'disabled' : ''}`}
-                      onClick={() => {
-                        if (isUploaded) {
-                          alert("Please delete the existing file before uploading a new one.");
-                        } else {
-                          handleUpload(doc);
-                        }
-                      }}
-                      disabled={!files[doc] || isUploaded}
+                      className="btn btn-upload"
+                      onClick={() => handleUpload(documentName)}
+                      disabled={!selectedFile || !!uploadedDoc}
+                      type="button"
                     >
                       <FaUpload /> Upload
                     </button>
 
-                    {isUploaded && (
-                      <button
-                        className="btn btn-delete"
-                        onClick={() => handleDelete(uploadedDoc.id)}
-                      >
-                        <FaTrash /> Delete
-                      </button>
-                    )}
-
-                    {isUploaded && (
-                      <button
-                        className="btn btn-view"
-                        onClick={() => window.open(`http://localhost:5000/uploads_new/${uploadedDoc.file_name}`, '_blank')}
-                      >
-                        <FaEye /> View
-                      </button>
+                    {uploadedDoc && (
+                      <>
+                        <button
+                          className="btn btn-view"
+                          onClick={() => openDocument(uploadedDoc.id, 'inline')}
+                          type="button"
+                        >
+                          <FaEye /> View
+                        </button>
+                        <button
+                          className="btn btn-view"
+                          onClick={() => openDocument(uploadedDoc.id, 'attachment')}
+                          type="button"
+                        >
+                          <FaDownload /> Download
+                        </button>
+                        <button
+                          className="btn btn-delete"
+                          onClick={() => handleDelete(uploadedDoc.id)}
+                          type="button"
+                        >
+                          <FaTrash /> Delete
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
               );
-            })
-          ) : (
-            <div className="no-documents">No documents available for this role.</div>
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
